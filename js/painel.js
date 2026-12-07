@@ -1,0 +1,434 @@
+/* ==========================================================================
+   Painel GAZETA MINAS — administração do sistema (sem publicar notícia à mão)
+   ========================================================================== */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => (s == null ? "" : String(s)).replace(/[&<>"]/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const raiz = () => $("#raiz");
+
+// extrai o objeto {...} de um arquivo tipo "window.X = {...};"
+function objDeJs(texto) {
+  const i = texto.indexOf("{"), j = texto.lastIndexOf("}");
+  return JSON.parse(texto.slice(i, j + 1));
+}
+function dataBR(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? "—" : d.toLocaleString("pt-BR");
+}
+
+let SECAO = "dashboard";
+let CACHE_NOTICIAS = null;
+
+// >>> AJUSTE para o endereço do SITE publicado (usado no botão "Ver o site") <<<
+const SITE_URL = "https://gazetaminas-backup.vercel.app";
+
+/* ---------------------------- NOTÍCIAS --------------------------------- */
+// Lê via backend (o painel tem domínio próprio, separado do site).
+async function lerNoticias() {
+  if (CACHE_NOTICIAS) return CACHE_NOTICIAS;
+  const { texto } = await GH.lerArquivo("jornal/dados/noticias.js");
+  CACHE_NOTICIAS = objDeJs(texto);
+  return CACHE_NOTICIAS;
+}
+
+/* =============================== TELA DE ACESSO ========================= */
+function telaLogin(erro) {
+  raiz().innerHTML = `
+  <div class="login-fundo">
+    <form class="login-card" onsubmit="return entrar(event)">
+      <div class="login-logo"><span>GAZETA</span><b>MINAS</b></div>
+      <div class="login-sub">Painel de administração</div>
+      ${erro ? `<div class="alerta erro">${esc(erro)}</div>` : ""}
+      <label>Usuário</label>
+      <input id="in-user" type="text" autocomplete="username" required>
+      <label>Senha</label>
+      <input id="in-senha" type="password" autocomplete="current-password" required>
+      <button class="btn-primary" type="submit">Entrar</button>
+    </form>
+  </div>`;
+}
+
+async function entrar(ev) {
+  ev.preventDefault();
+  const btn = $(".login-card button");
+  btn.disabled = true; btn.textContent = "Entrando...";
+  try {
+    await GH.login($("#in-user").value, $("#in-senha").value);
+    mostrarApp();
+    toast("Bem-vindo!");
+  } catch (e) {
+    telaLogin(e.message);
+  }
+  return false;
+}
+window.entrar = entrar;
+
+function sair() { GH.sair(); CACHE_NOTICIAS = null; telaLogin(); }
+window.sair = sair;
+
+/* =============================== APP (layout) ========================== */
+const MENU = [
+  ["dashboard",  "Painel",                "▦"],
+  ["fontes",     "Fontes (feeds)",        "📡"],
+  ["identidade", "Identidade & Cores",    "🎨"],
+  ["atualizacao","Atualização & Moderação","⟳"]
+];
+
+function mostrarApp() {
+  raiz().innerHTML = `
+  <div class="wrap">
+    <aside class="side">
+      <div class="side-logo"><span>GAZETA</span><b>MINAS</b></div>
+      <nav>${MENU.map(([id, nome, ic]) =>
+        `<a href="#" data-sec="${id}" onclick="return irPara('${id}')">
+           <i>${ic}</i> ${esc(nome)}</a>`).join("")}</nav>
+      <a class="site-link" href="${SITE_URL}" target="_blank">↗ Ver o site</a>
+    </aside>
+    <div class="conteudo-wrap">
+      <header class="topo">
+        <div id="titulo-secao"></div>
+        <div class="topo-dir">
+          <span class="repo-chip">Administração</span>
+          <button class="btn-ghost" onclick="sair()">Sair</button>
+        </div>
+      </header>
+      <main id="conteudo"></main>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>`;
+  irPara(SECAO);
+}
+
+function irPara(sec) {
+  SECAO = sec;
+  document.querySelectorAll(".side nav a").forEach(a =>
+    a.classList.toggle("ativo", a.dataset.sec === sec));
+  const titulo = (MENU.find(m => m[0] === sec) || [, "Painel"])[1];
+  $("#titulo-secao").innerHTML = `<h1>${esc(titulo)}</h1>`;
+  if (sec === "dashboard") viewDashboard();
+  else if (sec === "fontes") viewFontes();
+  else if (sec === "identidade") viewIdentidade();
+  else if (sec === "atualizacao") viewAtualizacao();
+  return false;
+}
+window.irPara = irPara;
+
+function toast(msg, erro) {
+  const t = $("#toast"); if (!t) return;
+  t.textContent = msg; t.className = "toast mostra" + (erro ? " erro" : "");
+  setTimeout(() => (t.className = "toast"), 3800);
+}
+const carregando = (txt) => `<div class="carregando">${esc(txt || "Carregando...")}</div>`;
+
+/* =============================== DASHBOARD ============================= */
+async function viewDashboard() {
+  const alvo = $("#conteudo");
+  alvo.innerHTML = carregando("Lendo status do sistema...");
+  try {
+    const d = await lerNoticias();
+    const ns = d.noticias || [];
+    const porEd = {}, porFonte = {};
+    ns.forEach(n => {
+      porEd[n.editoria] = (porEd[n.editoria] || 0) + 1;
+      porFonte[n.fonte || "—"] = (porFonte[n.fonte || "—"] || 0) + 1;
+    });
+    let run = null;
+    try { run = await GH.ultimaExecucao(); } catch (e) { /* ignora */ }
+
+    const runHtml = run
+      ? `<b>${esc(run.conclusion || run.status)}</b> — ${dataBR(run.run_started_at || run.created_at)}
+         <a href="${esc(run.html_url)}" target="_blank">ver log ↗</a>`
+      : "sem execuções registradas";
+
+    const linha = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v}</td></tr>`).join("");
+
+    alvo.innerHTML = `
+      <div class="cards">
+        <div class="card"><div class="card-num">${ns.length}</div><div class="card-rot">Notícias publicadas</div></div>
+        <div class="card"><div class="card-num">${(d.editorias || []).length}</div><div class="card-rot">Editorias</div></div>
+        <div class="card"><div class="card-num">${(d.fontes || []).length}</div><div class="card-rot">Fontes</div></div>
+        <div class="card"><div class="card-num pequeno">${dataBR(d.atualizado_em)}</div><div class="card-rot">Última coleta</div></div>
+      </div>
+      <div class="painel-box">
+        <h3>Última atualização automática (GitHub Actions)</h3>
+        <p>${runHtml}</p>
+        <button class="btn-primary" onclick="irPara('atualizacao')">Ir para Atualização →</button>
+      </div>
+      <div class="colunas">
+        <div class="painel-box"><h3>Por editoria</h3>
+          <table class="tab"><thead><tr><th>Editoria</th><th class="num">Qtd</th></tr></thead>
+          <tbody>${linha(porEd)}</tbody></table></div>
+        <div class="painel-box"><h3>Por fonte</h3>
+          <table class="tab"><thead><tr><th>Fonte</th><th class="num">Qtd</th></tr></thead>
+          <tbody>${linha(porFonte)}</tbody></table></div>
+      </div>`;
+  } catch (e) {
+    alvo.innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`;
+  }
+}
+
+/* =============================== FONTES =============================== */
+let FEEDS_OBJ = null;
+
+async function viewFontes() {
+  const alvo = $("#conteudo");
+  alvo.innerHTML = carregando("Lendo feeds.json...");
+  try {
+    const { texto } = await GH.lerArquivo("feeds.json");
+    FEEDS_OBJ = JSON.parse(texto);
+    renderFontes();
+  } catch (e) {
+    alvo.innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`;
+  }
+}
+
+function renderFontes() {
+  const fontes = FEEDS_OBJ.fontes || FEEDS_OBJ.editorias || [];
+  const linhas = fontes.map((f, i) => `
+    <tr>
+      <td><input value="${esc(f.nome)}" data-i="${i}" data-k="nome"></td>
+      <td><input value="${esc(f.fonte || "")}" data-i="${i}" data-k="fonte"></td>
+      <td><input value="${esc(f.feed)}" data-i="${i}" data-k="feed" class="wide"></td>
+      <td class="centro"><input type="checkbox" data-i="${i}" data-k="ativo"
+          ${f.ativo === false ? "" : "checked"}></td>
+      <td class="centro"><button class="btn-x" onclick="removerFonte(${i})" title="Remover">✕</button></td>
+    </tr>`).join("");
+
+  $("#conteudo").innerHTML = `
+    <div class="painel-box">
+      <p class="dica">Fontes de RSS que alimentam o site. Desmarque <b>Ativa</b> para pausar sem apagar.
+         As notícias são coletadas automaticamente destas fontes.</p>
+      <table class="tab editavel">
+        <thead><tr><th>Editoria</th><th>Crédito (fonte)</th><th>Feed (URL do RSS)</th>
+          <th class="centro">Ativa</th><th></th></tr></thead>
+        <tbody>${linhas}</tbody>
+      </table>
+      <div class="acoes">
+        <button class="btn-ghost" onclick="addFonte()">+ Adicionar fonte</button>
+        <span class="espaco"></span>
+        <button class="btn-primary" onclick="salvarFontes(false)">Salvar</button>
+        <button class="btn-primary alt" onclick="salvarFontes(true)">Salvar e atualizar agora</button>
+      </div>
+    </div>`;
+}
+
+function coletarFontesDaTela() {
+  const fontes = [];
+  const base = FEEDS_OBJ.fontes || FEEDS_OBJ.editorias || [];
+  base.forEach((_, i) => fontes.push({ nome: "", fonte: "", feed: "", ativo: true }));
+  document.querySelectorAll("#conteudo .editavel input").forEach(inp => {
+    const i = +inp.dataset.i, k = inp.dataset.k;
+    if (k === "ativo") fontes[i][k] = inp.checked;
+    else fontes[i][k] = inp.value.trim();
+  });
+  return fontes.filter(f => f.feed);   // descarta linhas sem URL
+}
+
+function addFonte() {
+  const arr = coletarFontesDaTela();
+  arr.push({ nome: "Geral", fonte: "", feed: "", ativo: true });
+  (FEEDS_OBJ.fontes ? (FEEDS_OBJ.fontes = arr) : (FEEDS_OBJ.editorias = arr));
+  renderFontes();
+}
+window.addFonte = addFonte;
+
+function removerFonte(i) {
+  const arr = coletarFontesDaTela();
+  arr.splice(i, 1);
+  (FEEDS_OBJ.fontes ? (FEEDS_OBJ.fontes = arr) : (FEEDS_OBJ.editorias = arr));
+  renderFontes();
+}
+window.removerFonte = removerFonte;
+
+async function salvarFontes(tambemAtualizar) {
+  const arr = coletarFontesDaTela();
+  if (FEEDS_OBJ.fontes) FEEDS_OBJ.fontes = arr; else FEEDS_OBJ.editorias = arr;
+  const texto = JSON.stringify(FEEDS_OBJ, null, 2) + "\n";
+  try {
+    toast("Salvando feeds.json...");
+    await GH.gravarArquivo("feeds.json", texto, "Painel: atualiza fontes (feeds.json)");
+    if (tambemAtualizar) { await GH.atualizarAgora(); toast("Salvo. Coleta disparada!"); }
+    else toast("Fontes salvas. O site será republicado.");
+  } catch (e) { toast("Erro: " + e.message, true); }
+}
+window.salvarFontes = salvarFontes;
+
+/* =============================== IDENTIDADE =========================== */
+let CFG_OBJ = null;
+const CAMINHO_CFG = "jornal/dados/config.js";
+
+async function viewIdentidade() {
+  const alvo = $("#conteudo");
+  alvo.innerHTML = carregando("Lendo config.js...");
+  try {
+    const { texto } = await GH.lerArquivo(CAMINHO_CFG);
+    CFG_OBJ = objDeJs(texto);
+    const c = CFG_OBJ, r = c.redes || {}, p = c.paleta || {};
+    const campo = (id, rot, val) =>
+      `<label>${rot}</label><input id="cf-${id}" value="${esc(val)}">`;
+    const cor = (id, rot, val) =>
+      `<div class="cor"><label>${rot}</label>
+        <input type="color" id="cf-${id}" value="${esc(val || "#000000")}"></div>`;
+    alvo.innerHTML = `
+      <div class="colunas">
+        <div class="painel-box">
+          <h3>Marca</h3>
+          ${campo("nome", "Nome (parte 1)", c.nome)}
+          ${campo("nome_uf", "Nome (parte 2, destaque)", c.nome_uf)}
+          ${campo("tagline", "Slogan (tagline)", c.tagline)}
+          ${campo("sobre", "Texto do rodapé", c.sobre)}
+        </div>
+        <div class="painel-box">
+          <h3>Contato</h3>
+          ${campo("telefone", "Telefone", c.telefone)}
+          ${campo("whatsapp", "WhatsApp (só números, c/ DDI)", c.whatsapp)}
+          ${campo("email", "E-mail", c.email)}
+          ${campo("horario", "Horário", c.horario)}
+          ${campo("cidade", "Cidade/Região", c.cidade)}
+        </div>
+        <div class="painel-box">
+          <h3>Redes sociais</h3>
+          ${campo("facebook", "Facebook (URL)", r.facebook)}
+          ${campo("instagram", "Instagram (URL)", r.instagram)}
+          ${campo("youtube", "YouTube (URL)", r.youtube)}
+          ${campo("twitter", "X/Twitter (URL)", r.twitter)}
+        </div>
+        <div class="painel-box">
+          <h3>Cores</h3>
+          <div class="cores">
+            ${cor("marinho", "Principal", p.marinho)}
+            ${cor("marinho2", "Principal (clara)", p.marinho2)}
+            ${cor("vermelho", "Acento", p.vermelho)}
+            ${cor("vermelho2", "Acento (escuro)", p.vermelho2)}
+          </div>
+          <div class="previa" id="previa"></div>
+        </div>
+      </div>
+      <div class="acoes">
+        <span class="espaco"></span>
+        <button class="btn-primary" onclick="salvarIdentidade()">Salvar identidade</button>
+      </div>`;
+    atualizarPrevia();
+    ["marinho", "marinho2", "vermelho", "vermelho2"].forEach(id =>
+      $("#cf-" + id).addEventListener("input", atualizarPrevia));
+  } catch (e) {
+    alvo.innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`;
+  }
+}
+
+function atualizarPrevia() {
+  const g = id => ($("#cf-" + id) ? $("#cf-" + id).value : "");
+  $("#previa").innerHTML =
+    `<div class="previa-head" style="background:${g("marinho")}">
+       <span style="color:#fff">${esc($("#cf-nome").value)}</span><span style="color:${g("vermelho")}">${esc($("#cf-nome_uf").value)}</span>
+     </div>
+     <div class="previa-barra" style="background:${g("vermelho")}"></div>`;
+}
+
+async function salvarIdentidade() {
+  const g = id => $("#cf-" + id).value;
+  CFG_OBJ.nome = g("nome"); CFG_OBJ.nome_uf = g("nome_uf"); CFG_OBJ.tagline = g("tagline");
+  CFG_OBJ.sobre = g("sobre"); CFG_OBJ.telefone = g("telefone"); CFG_OBJ.whatsapp = g("whatsapp");
+  CFG_OBJ.email = g("email"); CFG_OBJ.horario = g("horario"); CFG_OBJ.cidade = g("cidade");
+  CFG_OBJ.redes = { facebook: g("facebook"), instagram: g("instagram"), youtube: g("youtube"), twitter: g("twitter") };
+  CFG_OBJ.paleta = { marinho: g("marinho"), marinho2: g("marinho2"), vermelho: g("vermelho"), vermelho2: g("vermelho2") };
+  const texto = "// Identidade do GAZETA MINAS. Editável pelo Painel.\n" +
+    "window.GM_CONFIG = " + JSON.stringify(CFG_OBJ, null, 2) + ";\n";
+  try {
+    toast("Salvando identidade...");
+    await GH.gravarArquivo(CAMINHO_CFG, texto, "Painel: atualiza identidade/cores");
+    toast("Identidade salva. O site será republicado.");
+  } catch (e) { toast("Erro: " + e.message, true); }
+}
+window.salvarIdentidade = salvarIdentidade;
+
+/* =========================== ATUALIZAÇÃO & MODERAÇÃO =================== */
+let OVR_OBJ = null;
+const CAMINHO_OVR = "jornal/dados/overrides.js";
+
+async function viewAtualizacao() {
+  const alvo = $("#conteudo");
+  alvo.innerHTML = carregando("Carregando...");
+  let run = null;
+  try { run = await GH.ultimaExecucao(); } catch (e) {}
+  let noticias = [], ovr = { ocultar: [], destacar: [] };
+  try {
+    noticias = (await lerNoticias()).noticias || [];
+    const f = await GH.lerArquivo(CAMINHO_OVR);
+    OVR_OBJ = objDeJs(f.texto);
+    ovr = OVR_OBJ;
+  } catch (e) { OVR_OBJ = ovr; }
+
+  const runHtml = run
+    ? `<b>${esc(run.conclusion || run.status)}</b> — ${dataBR(run.run_started_at || run.created_at)}
+       <a href="${esc(run.html_url)}" target="_blank">ver log ↗</a>`
+    : "sem execuções registradas";
+  const oc = new Set(ovr.ocultar || []), de = new Set(ovr.destacar || []);
+
+  const linhas = noticias.map(n => `
+    <tr>
+      <td>${esc(n.editoria)}</td>
+      <td class="tit">${esc(n.titulo)}</td>
+      <td class="centro"><input type="checkbox" data-id="${esc(n.id)}" data-k="destacar" ${de.has(n.id) ? "checked" : ""}></td>
+      <td class="centro"><input type="checkbox" data-id="${esc(n.id)}" data-k="ocultar" ${oc.has(n.id) ? "checked" : ""}></td>
+    </tr>`).join("");
+
+  alvo.innerHTML = `
+    <div class="painel-box">
+      <h3>Atualização automática</h3>
+      <p>O sistema coleta notícias sozinho <b>de hora em hora</b> (GitHub Actions) e republica o site.</p>
+      <p>Última execução: ${runHtml}</p>
+      <button class="btn-primary alt" onclick="dispararAgora(this)">⟳ Atualizar agora</button>
+    </div>
+    <div class="painel-box">
+      <h3>Moderação da capa</h3>
+      <p class="dica">Marque <b>Destacar</b> para fixar no topo/capa, ou <b>Ocultar</b> para remover do site.</p>
+      <input class="filtro" id="filtro-mod" placeholder="Filtrar por título..." oninput="filtrarMod()">
+      <table class="tab moderacao">
+        <thead><tr><th>Editoria</th><th>Título</th><th class="centro">Destacar</th><th class="centro">Ocultar</th></tr></thead>
+        <tbody id="tb-mod">${linhas}</tbody>
+      </table>
+      <div class="acoes"><span class="espaco"></span>
+        <button class="btn-primary" onclick="salvarModeracao()">Salvar moderação</button></div>
+    </div>`;
+}
+
+function filtrarMod() {
+  const t = $("#filtro-mod").value.toLowerCase();
+  document.querySelectorAll("#tb-mod tr").forEach(tr =>
+    tr.style.display = tr.querySelector(".tit").textContent.toLowerCase().includes(t) ? "" : "none");
+}
+window.filtrarMod = filtrarMod;
+
+async function dispararAgora(btn) {
+  btn.disabled = true; btn.textContent = "Disparando...";
+  try { await GH.atualizarAgora(); toast("Coleta disparada! Acompanhe em Actions."); }
+  catch (e) { toast("Erro: " + e.message, true); }
+  setTimeout(() => { btn.disabled = false; btn.textContent = "⟳ Atualizar agora"; }, 2500);
+}
+window.dispararAgora = dispararAgora;
+
+async function salvarModeracao() {
+  const ocultar = [], destacar = [];
+  document.querySelectorAll("#tb-mod input:checked").forEach(inp => {
+    (inp.dataset.k === "ocultar" ? ocultar : destacar).push(inp.dataset.id);
+  });
+  const obj = { ocultar, destacar };
+  const texto = "// Moderação do GAZETA MINAS. Editável pelo Painel.\n" +
+    "window.GM_OVERRIDES = " + JSON.stringify(obj, null, 2) + ";\n";
+  try {
+    toast("Salvando moderação...");
+    await GH.gravarArquivo(CAMINHO_OVR, texto, "Painel: atualiza moderação");
+    toast("Moderação salva. O site será republicado.");
+  } catch (e) { toast("Erro: " + e.message, true); }
+}
+window.salvarModeracao = salvarModeracao;
+
+/* =============================== BOOT ================================= */
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!GH.temSessao()) { telaLogin(); return; }
+  try { await GH.validarSessao(); mostrarApp(); }
+  catch (e) { telaLogin("Sessão expirada. Entre de novo."); }
+});
