@@ -20,8 +20,8 @@ function dataBR(iso) {
 let SECAO = "dashboard";
 let CACHE_NOTICIAS = null;
 
-// >>> AJUSTE para o endereço do SITE publicado (usado no botão "Ver o site") <<<
-const SITE_URL = "https://gazetaminas-backup.vercel.app";
+// >>> Endereço do SITE publicado (usado no botão "Ver o site" e na prévia de anúncios) <<<
+const SITE_URL = "https://gazetaminas.org.br";
 
 /* ---------------------------- NOTÍCIAS --------------------------------- */
 // Lê via backend (o painel tem domínio próprio, separado do site).
