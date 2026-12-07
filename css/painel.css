@@ -126,5 +126,26 @@ main#conteudo{padding:24px;max-width:1100px}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}
   .side nav{flex-direction:row;flex-wrap:wrap;flex:1}
   .side nav a{padding:10px 12px}
+  .side nav a.ativo{box-shadow:inset 0 -3px 0 var(--vermelho)}
   .side-logo{padding:12px}
+  /* topo quebra em duas linhas sem apertar */
+  .topo{flex-wrap:wrap;gap:10px;padding:12px 16px}
+  .topo h1{font-size:18px}
+  main#conteudo{padding:16px}
+  /* tabelas largas rolam dentro da caixa, sem estourar a tela */
+  .painel-box{overflow-x:auto}
+  .tab{min-width:520px}
+  .tab.moderacao{min-width:0}
+  .cards{gap:12px}
+}
+
+@media(max-width:480px){
+  .cards{grid-template-columns:1fr}
+  .colunas{grid-template-columns:1fr}
+  .cores{grid-template-columns:1fr}
+  .acoes{flex-wrap:wrap}
+  .acoes .espaco{display:none}
+  .acoes .btn-primary{width:100%}
+  .repo-chip{display:none}
+  .login-card{padding:24px 20px}
 }
