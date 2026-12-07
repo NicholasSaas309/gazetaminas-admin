@@ -27,14 +27,21 @@ const CAMINHOS_LER = new Set([
   "feeds.json",
   "jornal/dados/config.js",
   "jornal/dados/overrides.js",
+  "jornal/dados/anuncios.js",
   "jornal/dados/noticias.js"
 ]);
-// arquivos que o painel pode GRAVAR (nunca grava noticias.js, que é automático)
+// arquivos (texto) que o painel pode GRAVAR (nunca grava noticias.js, que é automático)
 const CAMINHOS_GRAVAR = new Set([
   "feeds.json",
   "jornal/dados/config.js",
-  "jornal/dados/overrides.js"
+  "jornal/dados/overrides.js",
+  "jornal/dados/anuncios.js"
 ]);
+// imagens de publicidade que podem ser enviadas (upload)
+const RE_IMAGEM_OK = /^jornal\/dados\/anuncios\/[a-z0-9_-]+\.(jpe?g|png|webp|gif)$/i;
+function caminhoImagemOk(p) {
+  return typeof p === "string" && !p.includes("..") && RE_IMAGEM_OK.test(p);
+}
 
 const VALIDADE_MS = 12 * 60 * 60 * 1000; // sessão válida por 12h
 
@@ -103,6 +110,6 @@ async function gh(metodo, caminho, corpo) {
 }
 
 module.exports = {
-  CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, credenciaisOk, emitirSessao, sessaoValida,
-  exigirSessao, pegarToken, lerBody, gh
+  CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, caminhoImagemOk, credenciaisOk, emitirSessao,
+  sessaoValida, exigirSessao, pegarToken, lerBody, gh
 };

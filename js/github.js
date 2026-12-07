@@ -40,6 +40,9 @@ const GH = {
   async gravarArquivo(caminho, texto, mensagem) {
     return this.req("/save", { path: caminho, content: texto, message: mensagem });
   },
+  async enviarImagem(caminho, base64, mensagem) {
+    return this.req("/upload", { path: caminho, base64, message: mensagem });
+  },
   async atualizarAgora() { return this.req("/dispatch"); },
   async ultimaExecucao() { const d = await this.req("/status"); return d.run; }
 };

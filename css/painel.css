@@ -114,6 +114,13 @@ main#conteudo{padding:24px;max-width:1100px}
 .toast.mostra{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.erro{background:#9a1b1b}
 
+/* ---------- Publicidade (upload) ---------- */
+.pub-previa-wrap{margin:4px 0 6px}
+.pub-previa{max-width:100%;max-height:160px;border-radius:8px;border:1px solid var(--linha);display:block}
+.pub-previa.vazia{display:flex;align-items:center;justify-content:center;height:90px;
+  background:var(--fundo);border:1px dashed var(--linha);border-radius:8px;color:var(--cinza);font-size:13px}
+.painel-box input[type=file]{width:100%;font-size:13px;padding:6px 0}
+
 @media(max-width:700px){
   .wrap{grid-template-columns:1fr}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}
