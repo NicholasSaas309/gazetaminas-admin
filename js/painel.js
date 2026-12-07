@@ -310,17 +310,23 @@ async function viewPublicidade() {
   catch (e) { PUB_OBJ = {}; }
 
   const cards = SLOTS_PUB.map(([id, nome, tam]) => {
-    const a = PUB_OBJ[id] || { imagem: "", link: "", ativo: true };
-    const src = a.imagem ? (SITE_URL + "/" + a.imagem) : "";
+    const a = PUB_OBJ[id] || { imagem: "", video: "", link: "", legenda: "", ativo: true };
+    const midia = a.video || a.imagem || "";
+    const ehVideo = !!a.video;
+    const src = midia ? (SITE_URL + "/" + midia) : "";
     const previa = src
-      ? `<img class="pub-previa" src="${esc(src)}" alt="" onerror="this.style.display='none'">`
-      : `<div class="pub-previa vazia">sem imagem</div>`;
+      ? (ehVideo
+          ? `<video class="pub-previa" src="${esc(src)}" muted loop autoplay playsinline></video>`
+          : `<img class="pub-previa" src="${esc(src)}" alt="" onerror="this.style.display='none'">`)
+      : `<div class="pub-previa vazia">sem mídia</div>`;
     return `<div class="painel-box">
       <h3>${esc(nome)} <small style="color:var(--cinza);font-weight:500">· recomendado ${esc(tam)}</small></h3>
       <div class="pub-previa-wrap" id="prev-${id}">${previa}</div>
-      <label>Trocar imagem (JPG, PNG, WEBP ou GIF)</label>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+      <label>Trocar mídia — imagem (JPG/PNG/WEBP/GIF) ou vídeo (MP4/WEBM)</label>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
              data-slot="${id}" onchange="previewPub('${id}', this)">
+      <label>Legenda / texto abaixo (opcional)</label>
+      <input type="text" id="legenda-${id}" value="${esc(a.legenda || "")}" placeholder="Texto que aparece embaixo do anúncio">
       <label>Link ao clicar (opcional)</label>
       <input type="url" id="link-${id}" value="${esc(a.link || "")}" placeholder="https://...">
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
@@ -330,9 +336,11 @@ async function viewPublicidade() {
   }).join("");
 
   alvo.innerHTML = `
-    <p class="dica">Envie as imagens dos espaços de publicidade do site. Enquanto um espaço
-      estiver sem imagem (ou desativado), o site mostra o selo “PUBLICIDADE”.
-      Full = <b>1500×250</b>; sidebar = <b>300×250</b>. Máx. ~6 MB por imagem.</p>
+    <p class="dica">Envie <b>imagem</b> ou <b>vídeo</b> para os espaços de publicidade. Vídeo toca
+      em <b>loop e mudo</b> no site, com botão para o visitante ativar o som. Pode escrever uma
+      <b>legenda</b> que aparece embaixo (vale para imagem, vídeo ou texto puro). Sem mídia e sem
+      legenda, o site mostra o selo “PUBLICIDADE”. Full = <b>1500×250</b>; sidebar = <b>300×250</b>.
+      Máx. <b>~3 MB</b> por arquivo (para vídeo, use um clipe curto e leve).</p>
     <div class="colunas">${cards}</div>
     <div class="acoes"><span class="espaco"></span>
       <button class="btn-primary" onclick="salvarPublicidade(this)">Salvar publicidade</button></div>`;
@@ -340,8 +348,13 @@ async function viewPublicidade() {
 
 function previewPub(id, input) {
   const f = input.files && input.files[0]; if (!f) return;
+  const ehVideo = (f.type || "").startsWith("video");
   const r = new FileReader();
-  r.onload = () => { $("#prev-" + id).innerHTML = `<img class="pub-previa" src="${r.result}" alt="">`; };
+  r.onload = () => {
+    $("#prev-" + id).innerHTML = ehVideo
+      ? `<video class="pub-previa" src="${r.result}" muted loop autoplay playsinline></video>`
+      : `<img class="pub-previa" src="${r.result}" alt="">`;
+  };
   r.readAsDataURL(f);
 }
 window.previewPub = previewPub;
@@ -353,12 +366,15 @@ function lerArquivoBase64(file) {
       const s = String(r.result);
       const base64 = s.slice(s.indexOf(",") + 1);
       let ext = (file.name.split(".").pop() || "").toLowerCase();
-      if (!/^(jpe?g|png|webp|gif)$/.test(ext)) {
+      if (!/^(jpe?g|png|webp|gif|mp4|webm|ogg)$/.test(ext)) {
         const t = file.type || "";
-        ext = t.includes("png") ? "png" : t.includes("webp") ? "webp" : t.includes("gif") ? "gif" : "jpg";
+        ext = t.includes("png") ? "png" : t.includes("webp") ? "webp" : t.includes("gif") ? "gif"
+            : t.includes("mp4") ? "mp4" : t.includes("webm") ? "webm" : t.includes("ogg") ? "ogg"
+            : t.startsWith("video") ? "mp4" : "jpg";
       }
       if (ext === "jpeg") ext = "jpg";
-      resolve({ base64, ext });
+      const ehVideo = /^(mp4|webm|ogg)$/.test(ext);
+      resolve({ base64, ext, ehVideo });
     };
     r.onerror = () => reject(new Error("Falha ao ler o arquivo."));
     r.readAsDataURL(file);
@@ -369,17 +385,20 @@ async function salvarPublicidade(btn) {
   btn.disabled = true; btn.textContent = "Salvando...";
   try {
     for (const [id] of SLOTS_PUB) {
-      const a = PUB_OBJ[id] || (PUB_OBJ[id] = { imagem: "", link: "", ativo: true });
+      const a = PUB_OBJ[id] || (PUB_OBJ[id] = { imagem: "", video: "", link: "", legenda: "", ativo: true });
       a.link = $("#link-" + id).value.trim();
+      a.legenda = $("#legenda-" + id).value.trim();
       a.ativo = $("#ativo-" + id).checked;
       const inp = document.querySelector('input[type=file][data-slot="' + id + '"]');
       if (inp && inp.files && inp.files[0]) {
         const f = inp.files[0];
-        if (f.size > 6 * 1024 * 1024) throw new Error("Imagem de “" + id + "” maior que 6 MB.");
-        const { base64, ext } = await lerArquivoBase64(f);
-        toast("Enviando imagem: " + id + "...");
+        if (f.size > 3 * 1024 * 1024) throw new Error("Arquivo de “" + id + "” maior que 3 MB (use um vídeo curto e leve).");
+        const { base64, ext, ehVideo } = await lerArquivoBase64(f);
+        toast("Enviando mídia: " + id + "...");
         await GH.enviarImagem("jornal/dados/anuncios/" + id + "." + ext, base64, "Painel: publicidade " + id);
-        a.imagem = "dados/anuncios/" + id + "." + ext + "?v=" + Date.now();
+        const caminho = "dados/anuncios/" + id + "." + ext + "?v=" + Date.now();
+        if (ehVideo) { a.video = caminho; a.imagem = ""; }
+        else { a.imagem = caminho; a.video = ""; }
       }
     }
     const texto = "// Publicidade do GAZETA MINAS. Editável pelo Painel.\n" +

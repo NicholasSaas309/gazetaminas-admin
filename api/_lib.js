@@ -37,10 +37,14 @@ const CAMINHOS_GRAVAR = new Set([
   "jornal/dados/overrides.js",
   "jornal/dados/anuncios.js"
 ]);
-// imagens de publicidade que podem ser enviadas (upload)
+// mídias de publicidade que podem ser enviadas (upload): imagem OU vídeo
 const RE_IMAGEM_OK = /^jornal\/dados\/anuncios\/[a-z0-9_-]+\.(jpe?g|png|webp|gif)$/i;
+const RE_MIDIA_OK = /^jornal\/dados\/anuncios\/[a-z0-9_-]+\.(jpe?g|png|webp|gif|mp4|webm|ogg)$/i;
 function caminhoImagemOk(p) {
   return typeof p === "string" && !p.includes("..") && RE_IMAGEM_OK.test(p);
+}
+function caminhoMidiaOk(p) {
+  return typeof p === "string" && !p.includes("..") && RE_MIDIA_OK.test(p);
 }
 
 const VALIDADE_MS = 12 * 60 * 60 * 1000; // sessão válida por 12h
@@ -146,7 +150,7 @@ async function gh(metodo, caminho, corpo) {
 }
 
 module.exports = {
-  CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, caminhoImagemOk, credenciaisOk, emitirSessao,
+  CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, caminhoImagemOk, caminhoMidiaOk, credenciaisOk, emitirSessao,
   sessaoValida, exigirSessao, pegarToken, lerBody, gh,
   kvPronto, kvPipeline, diaSP, mesSP, cors
 };

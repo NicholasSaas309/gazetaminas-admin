@@ -1,14 +1,14 @@
-const { CFG, caminhoImagemOk, exigirSessao, lerBody, gh } = require("./_lib");
+const { CFG, caminhoMidiaOk, exigirSessao, lerBody, gh } = require("./_lib");
 
-// Recebe { path, base64, message } e grava a imagem (bytes em base64) no repo do site.
+// Recebe { path, base64, message } e grava a mídia (imagem OU vídeo, em base64) no repo do site.
 module.exports = async (req, res) => {
   if (!exigirSessao(req, res)) return;
   const b = await lerBody(req);
   const { path, base64, message } = b;
-  if (!caminhoImagemOk(path)) return res.status(400).json({ erro: "Caminho de imagem não permitido." });
-  if (typeof base64 !== "string" || base64.length < 10) return res.status(400).json({ erro: "Imagem inválida." });
-  // ~8 MB de base64 ≈ 6 MB de imagem: barra arquivos grandes demais
-  if (base64.length > 8_000_000) return res.status(413).json({ erro: "Imagem muito grande (máx. ~6 MB)." });
+  if (!caminhoMidiaOk(path)) return res.status(400).json({ erro: "Tipo de arquivo não permitido (use imagem ou vídeo mp4/webm)." });
+  if (typeof base64 !== "string" || base64.length < 10) return res.status(400).json({ erro: "Arquivo inválido." });
+  // ~4 MB de base64 ≈ 3 MB de arquivo: limite do corpo da requisição no Vercel (~4,5 MB)
+  if (base64.length > 4_000_000) return res.status(413).json({ erro: "Arquivo muito grande (máx. ~3 MB). Para vídeo, use um clipe curto e leve." });
   try {
     let sha;
     try {
