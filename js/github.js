@@ -44,6 +44,7 @@ const GH = {
     return this.req("/upload", { path: caminho, base64, message: mensagem });
   },
   async atualizarAgora() { return this.req("/dispatch"); },
-  async ultimaExecucao() { const d = await this.req("/status"); return d.run; }
+  async ultimaExecucao() { const d = await this.req("/status"); return d.run; },
+  async visitas() { return this.req("/visitas"); }
 };
 window.GH = GH;

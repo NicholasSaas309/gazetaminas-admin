@@ -90,6 +90,42 @@ async function lerBody(req) {
     req.on("end", () => { try { resolve(JSON.parse(d || "{}")); } catch (e) { resolve({}); } });
   });
 }
+/* -------------------- Contador de visitas (Upstash Redis REST) ----------- */
+// Variáveis no Vercel (criadas pela integração Upstash): KV_REST_API_URL / KV_REST_API_TOKEN
+// (também aceita UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN).
+const KV = {
+  url: (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, ""),
+  token: process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || ""
+};
+function kvPronto() { return !!(KV.url && KV.token); }
+async function kvPipeline(cmds) {
+  if (!kvPronto()) throw new Error("Contador não configurado (banco Redis ausente).");
+  const r = await fetch(KV.url + "/pipeline", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + KV.token, "Content-Type": "application/json" },
+    body: JSON.stringify(cmds)
+  });
+  const txt = await r.text();
+  let j = []; try { j = JSON.parse(txt); } catch (e) {}
+  if (!r.ok) throw new Error((j && j.error) || ("Redis HTTP " + r.status));
+  return (Array.isArray(j) ? j : []).map(x =>
+    (x && typeof x === "object" && "result" in x) ? x.result : x);
+}
+// datas no fuso de Brasília (America/Sao_Paulo), p/ "dia"/"mês" baterem com o Brasil
+function partesSP(d) {
+  const f = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit"
+  });
+  const p = {}; for (const x of f.formatToParts(d)) p[x.type] = x.value; return p;
+}
+function diaSP(d) { const p = partesSP(d); return `${p.year}-${p.month}-${p.day}`; }
+function mesSP(d) { const p = partesSP(d); return `${p.year}-${p.month}`; }
+function cors(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
 async function gh(metodo, caminho, corpo) {
   if (!CFG.ghToken) throw new Error("GITHUB_TOKEN não configurado no servidor.");
   const r = await fetch("https://api.github.com" + caminho, {
@@ -111,5 +147,6 @@ async function gh(metodo, caminho, corpo) {
 
 module.exports = {
   CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, caminhoImagemOk, credenciaisOk, emitirSessao,
-  sessaoValida, exigirSessao, pegarToken, lerBody, gh
+  sessaoValida, exigirSessao, pegarToken, lerBody, gh,
+  kvPronto, kvPipeline, diaSP, mesSP, cors
 };

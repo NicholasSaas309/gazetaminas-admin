@@ -16,6 +16,19 @@ function dataBR(iso) {
   const d = new Date(iso);
   return isNaN(d) ? "—" : d.toLocaleString("pt-BR");
 }
+const MESES_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+function diaCurto(iso) { const [, m, d] = iso.split("-"); return `${d}/${m}`; }       // 2026-12-07 -> 07/12
+function mesCurto(iso) { const [a, m] = iso.split("-"); return `${MESES_PT[(+m) - 1]}/${a.slice(2)}`; } // 2026-12 -> dez/26
+function nBR(n) { return (n || 0).toLocaleString("pt-BR"); }
+function barrasVisitas(itens, rotulo) {
+  const max = Math.max(1, ...itens.map(x => x.n));
+  return itens.map(x => {
+    const pct = Math.round((x.n / max) * 100);
+    return `<div class="vbar-row"><span class="vbar-rot">${esc(rotulo(x))}</span>
+      <span class="vbar-track"><span class="vbar-fill" style="width:${pct}%"></span></span>
+      <span class="vbar-num">${nBR(x.n)}</span></div>`;
+  }).join("");
+}
 
 let SECAO = "dashboard";
 let CACHE_NOTICIAS = null;
@@ -137,6 +150,8 @@ async function viewDashboard() {
     });
     let run = null;
     try { run = await GH.ultimaExecucao(); } catch (e) { /* ignora */ }
+    let vis = null;
+    try { vis = await GH.visitas(); } catch (e) { /* ignora */ }
 
     const runHtml = run
       ? `<b>${esc(run.conclusion || run.status)}</b> — ${dataBR(run.run_started_at || run.created_at)}
@@ -146,13 +161,34 @@ async function viewDashboard() {
     const linha = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])
       .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v}</td></tr>`).join("");
 
+    const visCards = (vis && vis.configurado) ? `
+        <div class="card destaque"><div class="card-num">${nBR(vis.hoje)}</div><div class="card-rot">Visitas hoje</div></div>
+        <div class="card destaque"><div class="card-num">${nBR(vis.mes)}</div><div class="card-rot">Visitas no mês</div></div>
+        <div class="card destaque"><div class="card-num">${nBR(vis.total)}</div><div class="card-rot">Visitas no total</div></div>` : "";
+
+    const visSecao = (vis && vis.configurado) ? `
+      <div class="colunas">
+        <div class="painel-box"><h3>Visitas por dia <small style="color:var(--cinza);font-weight:500">· últimos 14 dias</small></h3>
+          <div class="vbars">${barrasVisitas(vis.dias, x => diaCurto(x.d))}</div></div>
+        <div class="painel-box"><h3>Visitas por mês <small style="color:var(--cinza);font-weight:500">· últimos 6 meses</small></h3>
+          <div class="vbars">${barrasVisitas(vis.meses, x => mesCurto(x.m))}</div></div>
+      </div>` : `
+      <div class="painel-box">
+        <h3>Visitas</h3>
+        <p class="dica">O contador de visitas ainda não está ativado. É preciso ligar o banco
+          (Upstash Redis) no Vercel do painel. Assim que ligar, os números aparecem aqui
+          automaticamente — por dia e por mês.</p>
+      </div>`;
+
     alvo.innerHTML = `
       <div class="cards">
         <div class="card"><div class="card-num">${ns.length}</div><div class="card-rot">Notícias publicadas</div></div>
         <div class="card"><div class="card-num">${(d.editorias || []).length}</div><div class="card-rot">Editorias</div></div>
         <div class="card"><div class="card-num">${(d.fontes || []).length}</div><div class="card-rot">Fontes</div></div>
         <div class="card"><div class="card-num pequeno">${dataBR(d.atualizado_em)}</div><div class="card-rot">Última coleta</div></div>
+        ${visCards}
       </div>
+      ${visSecao}
       <div class="painel-box">
         <h3>Última atualização automática (GitHub Actions)</h3>
         <p>${runHtml}</p>
