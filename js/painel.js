@@ -295,6 +295,7 @@ window.salvarFontes = salvarFontes;
 
 /* =============================== PUBLICIDADE ========================== */
 let PUB_OBJ = null;
+let PUB_KEY = 0;   // contador p/ ids únicos dos editores de item
 const CAMINHO_PUB = "jornal/dados/anuncios.js";
 const SLOTS_PUB = [
   ["superior", "Topo (full)",       "1500×250"],
@@ -302,49 +303,87 @@ const SLOTS_PUB = [
   ["inferior", "Inferior (full)",   "1500×250"],
   ["lateral",  "Lateral (sidebar)", "300×250"]
 ];
+const nomeSlot = (id) => (SLOTS_PUB.find(s => s[0] === id) || [, id])[1];
+
+// Normaliza qualquer formato antigo ({...} por slot) para o novo (lista [] por slot).
+function normalizaPub(obj) {
+  const out = {};
+  for (const [id] of SLOTS_PUB) {
+    const v = obj ? obj[id] : null;
+    if (Array.isArray(v)) out[id] = v.slice();
+    else if (v && (v.imagem || v.video || v.legenda || v.link)) out[id] = [v];
+    else out[id] = [];
+  }
+  return out;
+}
+
+// Editor de UM anúncio dentro de um espaço.
+function itemEditorHTML(slot, key, a) {
+  a = a || {};
+  const k = slot + "-" + key;
+  const midia = a.video || a.imagem || "";
+  const ehVideo = !!a.video;
+  const src = midia ? (SITE_URL + "/" + midia) : "";
+  const previa = src
+    ? (ehVideo
+        ? `<video class="pub-previa" src="${esc(src)}" muted loop autoplay playsinline></video>`
+        : `<img class="pub-previa" src="${esc(src)}" alt="" onerror="this.style.display='none'">`)
+    : `<div class="pub-previa vazia">sem mídia</div>`;
+  return `<div class="pub-edit-item" data-slot="${slot}" data-key="${key}"
+      data-imagem="${esc(a.imagem || "")}" data-video="${esc(a.video || "")}">
+    <button class="btn-x pub-rem" type="button" onclick="removerItemPub(this)" title="Remover este anúncio">✕</button>
+    <div class="pub-previa-wrap" id="prev-${k}">${previa}</div>
+    <label>Mídia — imagem (JPG/PNG/WEBP/GIF) ou vídeo (MP4/WEBM)</label>
+    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+           onchange="previewPub('${k}', this)">
+    <label>Legenda / texto abaixo (opcional)</label>
+    <input type="text" id="lg-${k}" value="${esc(a.legenda || "")}" placeholder="Texto embaixo do anúncio">
+    <label>Link ao clicar (opcional)</label>
+    <input type="url" id="lk-${k}" value="${esc(a.link || "")}" placeholder="https://...">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+      <input type="checkbox" id="at-${k}" ${a.ativo === false ? "" : "checked"} style="width:auto"> Ativo
+    </label>
+  </div>`;
+}
 
 async function viewPublicidade() {
   const alvo = $("#conteudo");
   alvo.innerHTML = carregando("Lendo publicidade...");
-  try { PUB_OBJ = objDeJs((await GH.lerArquivo(CAMINHO_PUB)).texto); }
-  catch (e) { PUB_OBJ = {}; }
+  try { PUB_OBJ = normalizaPub(objDeJs((await GH.lerArquivo(CAMINHO_PUB)).texto)); }
+  catch (e) { PUB_OBJ = normalizaPub({}); }
+  PUB_KEY = 0;
 
-  const cards = SLOTS_PUB.map(([id, nome, tam]) => {
-    const a = PUB_OBJ[id] || { imagem: "", video: "", link: "", legenda: "", ativo: true };
-    const midia = a.video || a.imagem || "";
-    const ehVideo = !!a.video;
-    const src = midia ? (SITE_URL + "/" + midia) : "";
-    const previa = src
-      ? (ehVideo
-          ? `<video class="pub-previa" src="${esc(src)}" muted loop autoplay playsinline></video>`
-          : `<img class="pub-previa" src="${esc(src)}" alt="" onerror="this.style.display='none'">`)
-      : `<div class="pub-previa vazia">sem mídia</div>`;
-    return `<div class="painel-box">
-      <h3>${esc(nome)} <small style="color:var(--cinza);font-weight:500">· recomendado ${esc(tam)}</small></h3>
-      <div class="pub-previa-wrap" id="prev-${id}">${previa}</div>
-      <label>Trocar mídia — imagem (JPG/PNG/WEBP/GIF) ou vídeo (MP4/WEBM)</label>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
-             data-slot="${id}" onchange="previewPub('${id}', this)">
-      <label>Legenda / texto abaixo (opcional)</label>
-      <input type="text" id="legenda-${id}" value="${esc(a.legenda || "")}" placeholder="Texto que aparece embaixo do anúncio">
-      <label>Link ao clicar (opcional)</label>
-      <input type="url" id="link-${id}" value="${esc(a.link || "")}" placeholder="https://...">
-      <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
-        <input type="checkbox" id="ativo-${id}" ${a.ativo === false ? "" : "checked"} style="width:auto"> Ativo
-      </label>
+  const secoes = SLOTS_PUB.map(([id, nome, tam]) => {
+    const itens = PUB_OBJ[id].map(a => itemEditorHTML(id, PUB_KEY++, a)).join("");
+    return `<div class="painel-box pub-slot">
+      <h3>${esc(nome)} <small style="color:var(--cinza);font-weight:500">· recomendado ${esc(tam)} · pode ter vários</small></h3>
+      <div class="pub-itens" id="itens-${id}">${itens}</div>
+      <button class="btn-ghost" type="button" onclick="adicionarItemPub('${id}')">+ Adicionar anúncio neste espaço</button>
     </div>`;
   }).join("");
 
   alvo.innerHTML = `
-    <p class="dica">Envie <b>imagem</b> ou <b>vídeo</b> para os espaços de publicidade. Vídeo toca
-      em <b>loop e mudo</b> no site, com botão para o visitante ativar o som. Pode escrever uma
-      <b>legenda</b> que aparece embaixo (vale para imagem, vídeo ou texto puro). Sem mídia e sem
-      legenda, o site mostra o selo “PUBLICIDADE”. Full = <b>1500×250</b>; sidebar = <b>300×250</b>.
-      Máx. <b>~3 MB</b> por arquivo (para vídeo, use um clipe curto e leve).</p>
-    <div class="colunas">${cards}</div>
+    <p class="dica">Cada espaço aceita <b>vários anúncios</b> (ex.: 3 no Topo, 2 no Meio). Envie
+      <b>imagem</b> ou <b>vídeo</b> em cada um — vídeo toca em <b>loop e mudo</b> no site, com botão
+      de som. A <b>legenda</b> aparece embaixo (vale p/ imagem, vídeo ou texto puro). No site, vários
+      anúncios do mesmo espaço se organizam sozinhos lado a lado. Máx. <b>~3 MB</b> por arquivo
+      (vídeo: clipe curto e leve).</p>
+    ${secoes}
     <div class="acoes"><span class="espaco"></span>
       <button class="btn-primary" onclick="salvarPublicidade(this)">Salvar publicidade</button></div>`;
 }
+
+function adicionarItemPub(id) {
+  const cont = document.getElementById("itens-" + id);
+  if (cont) cont.insertAdjacentHTML("beforeend", itemEditorHTML(id, PUB_KEY++, {}));
+}
+window.adicionarItemPub = adicionarItemPub;
+
+function removerItemPub(btn) {
+  const it = btn.closest(".pub-edit-item");
+  if (it) it.remove();
+}
+window.removerItemPub = removerItemPub;
 
 function previewPub(id, input) {
   const f = input.files && input.files[0]; if (!f) return;
@@ -383,29 +422,48 @@ function lerArquivoBase64(file) {
 
 async function salvarPublicidade(btn) {
   btn.disabled = true; btn.textContent = "Salvando...";
+  const erros = [];
   try {
+    const novo = {};
     for (const [id] of SLOTS_PUB) {
-      const a = PUB_OBJ[id] || (PUB_OBJ[id] = { imagem: "", video: "", link: "", legenda: "", ativo: true });
-      a.link = $("#link-" + id).value.trim();
-      a.legenda = $("#legenda-" + id).value.trim();
-      a.ativo = $("#ativo-" + id).checked;
-      const inp = document.querySelector('input[type=file][data-slot="' + id + '"]');
-      if (inp && inp.files && inp.files[0]) {
-        const f = inp.files[0];
-        if (f.size > 3 * 1024 * 1024) throw new Error("Arquivo de “" + id + "” maior que 3 MB (use um vídeo curto e leve).");
-        const { base64, ext, ehVideo } = await lerArquivoBase64(f);
-        toast("Enviando mídia: " + id + "...");
-        await GH.enviarImagem("jornal/dados/anuncios/" + id + "." + ext, base64, "Painel: publicidade " + id);
-        const caminho = "dados/anuncios/" + id + "." + ext + "?v=" + Date.now();
-        if (ehVideo) { a.video = caminho; a.imagem = ""; }
-        else { a.imagem = caminho; a.video = ""; }
+      novo[id] = [];
+      const blocos = document.querySelectorAll('#itens-' + id + ' .pub-edit-item');
+      let idx = 0;
+      for (const bloco of blocos) {
+        idx++;
+        const k = id + "-" + bloco.dataset.key;
+        const legenda = (($("#lg-" + k) || {}).value || "").trim();
+        const link = (($("#lk-" + k) || {}).value || "").trim();
+        const ativo = $("#at-" + k) ? $("#at-" + k).checked : true;
+        let imagem = bloco.dataset.imagem || "";
+        let video = bloco.dataset.video || "";
+        const inp = bloco.querySelector('input[type=file]');
+        if (inp && inp.files && inp.files[0]) {
+          const f = inp.files[0];
+          if (f.size > 3 * 1024 * 1024) {
+            erros.push(nomeSlot(id) + " #" + idx + ": arquivo > 3 MB (não enviado)");
+          } else {
+            try {
+              const { base64, ext, ehVideo } = await lerArquivoBase64(f);
+              const arq = id + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + "." + ext;
+              toast("Enviando: " + nomeSlot(id) + " #" + idx + "...");
+              await GH.enviarImagem("jornal/dados/anuncios/" + arq, base64, "Painel: publicidade " + arq);
+              const caminho = "dados/anuncios/" + arq + "?v=" + Date.now();
+              if (ehVideo) { video = caminho; imagem = ""; }
+              else { imagem = caminho; video = ""; }
+            } catch (e) { erros.push(nomeSlot(id) + " #" + idx + ": " + e.message); }
+          }
+        }
+        if (!imagem && !video && !legenda) continue;   // pula item vazio
+        novo[id].push({ imagem, video, legenda, link, ativo });
       }
     }
+    PUB_OBJ = novo;
     const texto = "// Publicidade do GAZETA MINAS. Editável pelo Painel.\n" +
       "window.GM_ANUNCIOS = " + JSON.stringify(PUB_OBJ, null, 2) + ";\n";
     toast("Salvando publicidade...");
     await GH.gravarArquivo(CAMINHO_PUB, texto, "Painel: atualiza publicidade");
-    toast("Publicidade salva. O site será republicado.");
+    toast(erros.length ? ("Salvo com avisos: " + erros.join(" | ")) : "Publicidade salva. O site será republicado.", erros.length > 0);
     viewPublicidade();
   } catch (e) { toast("Erro: " + e.message, true); }
   btn.disabled = false; btn.textContent = "Salvar publicidade";

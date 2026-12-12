@@ -132,6 +132,11 @@ main#conteudo{padding:24px;max-width:1100px}
 .pub-previa.vazia{display:flex;align-items:center;justify-content:center;height:90px;
   background:var(--fundo);border:1px dashed var(--linha);border-radius:8px;color:var(--cinza);font-size:13px}
 .painel-box input[type=file]{width:100%;font-size:13px;padding:6px 0}
+/* vários anúncios por espaço */
+.pub-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:12px}
+.pub-edit-item{position:relative;border:1px solid var(--linha);border-radius:10px;padding:14px;background:var(--fundo)}
+.pub-edit-item .pub-rem{position:absolute;top:8px;right:8px}
+.pub-edit-item label:first-of-type{margin-top:10px}
 
 @media(max-width:700px){
   .wrap{grid-template-columns:1fr}
