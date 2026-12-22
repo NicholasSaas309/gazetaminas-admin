@@ -132,6 +132,26 @@ main#conteudo{padding:24px;max-width:1100px}
 .pub-previa.vazia{display:flex;align-items:center;justify-content:center;height:90px;
   background:var(--fundo);border:1px dashed var(--linha);border-radius:8px;color:var(--cinza);font-size:13px}
 .painel-box input[type=file]{width:100%;font-size:13px;padding:6px 0}
+/* ---------- Jornalistas ---------- */
+.jor-link{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.jor-link input{flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--linha);border-radius:8px;
+  font-size:13px;background:var(--fundo);color:var(--tinta)}
+.selo{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.3px}
+.selo.azul{background:#e5f0fd;color:#1d6fd6}
+.modal-fundo{position:fixed;inset:0;background:rgba(10,20,35,.55);display:flex;align-items:flex-start;
+  justify-content:center;padding:30px 16px;overflow:auto;z-index:100}
+.modal{background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.modal-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.jor-tit{font-family:Georgia,serif;color:var(--marinho);font-size:24px;margin:6px 0 4px}
+.jor-sub{color:var(--cinza);font-size:16px;margin:0 0 6px}
+.jor-autor{color:var(--cinza);font-size:12.5px;margin:0 0 14px;border-bottom:1px solid var(--linha);padding-bottom:12px}
+.jor-foto{max-width:100%;border-radius:10px;margin:0 0 16px;display:block}
+.jor-corpo{font-size:15.5px;line-height:1.7;color:#24262c;white-space:normal}
+.modal-acoes{display:flex;align-items:center;gap:10px;margin-top:20px;border-top:1px solid var(--linha);
+  padding-top:16px;flex-wrap:wrap}
+.modal-acoes input{flex:1;min-width:200px;padding:9px 11px;border:1px solid var(--linha);border-radius:8px;font-size:13.5px}
+.modal-acoes .espaco{flex:0 0 auto}
+
 /* vários anúncios por espaço */
 .pub-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-bottom:12px}
 .pub-edit-item{position:relative;border:1px solid var(--linha);border-radius:10px;padding:14px;background:var(--fundo)}

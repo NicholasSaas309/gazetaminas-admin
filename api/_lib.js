@@ -130,6 +130,73 @@ function cors(res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
+/* -------------------- Helpers de dados (Redis) p/ jornalistas ------------- */
+async function kvGet(chave) { return (await kvPipeline([["GET", chave]]))[0]; }
+async function kvSet(chave, valor) { return (await kvPipeline([["SET", chave, valor]]))[0]; }
+async function kvDel(chave) { return (await kvPipeline([["DEL", chave]]))[0]; }
+async function kvSAdd(set, membro) { return (await kvPipeline([["SADD", set, membro]]))[0]; }
+async function kvSRem(set, membro) { return (await kvPipeline([["SREM", set, membro]]))[0]; }
+async function kvSMembers(set) {
+  const r = (await kvPipeline([["SMEMBERS", set]]))[0];
+  return Array.isArray(r) ? r : [];
+}
+async function kvGetJSON(chave) {
+  const v = await kvGet(chave);
+  if (v == null) return null;
+  try { return typeof v === "string" ? JSON.parse(v) : v; } catch (e) { return null; }
+}
+async function kvSetJSON(chave, obj) { return kvSet(chave, JSON.stringify(obj)); }
+
+/* -------------------- Senhas (PBKDF2 + salt) ----------------------------- */
+function hashSenha(senha, salt) {
+  salt = salt || crypto.randomBytes(16).toString("hex");
+  const hash = crypto.pbkdf2Sync(String(senha), salt, 120000, 32, "sha256").toString("hex");
+  return { hash, salt };
+}
+function verificaSenha(senha, hash, salt) {
+  if (!hash || !salt) return false;
+  const h = crypto.pbkdf2Sync(String(senha), salt, 120000, 32, "sha256").toString("hex");
+  return igual(h, hash);
+}
+
+/* -------------------- Sessão do JORNALISTA (chave separada do admin) ------ */
+const VALIDADE_JOR_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+function assinarJor(dado) {
+  return b64url(crypto.createHmac("sha256", CFG.segredo + "::jor").update(dado).digest());
+}
+function emitirSessaoJor(usuario) {
+  const payload = b64url(JSON.stringify({ u: usuario, exp: Date.now() + VALIDADE_JOR_MS }));
+  return payload + "." + assinarJor(payload);
+}
+function sessaoJor(token) {
+  if (!token || token.indexOf(".") < 0) return null;
+  const [payload, sig] = token.split(".");
+  if (assinarJor(payload) !== sig) return null;
+  try {
+    const p = JSON.parse(Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+    return p.exp > Date.now() ? p.u : null;
+  } catch (e) { return null; }
+}
+function exigirSessaoJor(req, res) {
+  const u = sessaoJor(pegarToken(req));
+  if (!u) { res.status(401).json({ erro: "Sessão inválida ou expirada. Entre de novo." }); return null; }
+  return u;
+}
+
+/* -------------------- Cadastro de jornalistas --------------------------- */
+// Código secreto estável derivado do SESSION_SECRET (não precisa de env novo).
+function codigoJornalistas() {
+  return b64url(crypto.createHmac("sha256", CFG.segredo).update("jornalistas::codigo").digest()).slice(0, 12);
+}
+// usuário normalizado: minúsculas, só letras/números/._-
+function normUsuario(u) { return String(u || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, ""); }
+
+// imagem de matéria aprovada que pode ir pro repo do site
+const RE_MATERIA_OK = /^jornal\/dados\/materias\/[a-z0-9_-]+\.(jpe?g|png|webp|gif)$/i;
+function caminhoMateriaOk(p) {
+  return typeof p === "string" && !p.includes("..") && RE_MATERIA_OK.test(p);
+}
+
 async function gh(metodo, caminho, corpo) {
   if (!CFG.ghToken) throw new Error("GITHUB_TOKEN não configurado no servidor.");
   const r = await fetch("https://api.github.com" + caminho, {
@@ -152,5 +219,8 @@ async function gh(metodo, caminho, corpo) {
 module.exports = {
   CFG, CAMINHOS_LER, CAMINHOS_GRAVAR, caminhoImagemOk, caminhoMidiaOk, credenciaisOk, emitirSessao,
   sessaoValida, exigirSessao, pegarToken, lerBody, gh,
-  kvPronto, kvPipeline, diaSP, mesSP, cors
+  kvPronto, kvPipeline, diaSP, mesSP, cors,
+  kvGet, kvSet, kvDel, kvSAdd, kvSRem, kvSMembers, kvGetJSON, kvSetJSON,
+  hashSenha, verificaSenha, emitirSessaoJor, sessaoJor, exigirSessaoJor,
+  codigoJornalistas, normUsuario, caminhoMateriaOk
 };

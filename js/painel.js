@@ -83,6 +83,7 @@ window.sair = sair;
 /* =============================== APP (layout) ========================== */
 const MENU = [
   ["dashboard",  "Painel",                "▦"],
+  ["jornalistas","Jornalistas",           "📝"],
   ["fontes",     "Fontes (feeds)",        "📡"],
   ["publicidade","Publicidade",           "🖼"],
   ["identidade", "Identidade & Cores",    "🎨"],
@@ -121,6 +122,7 @@ function irPara(sec) {
   const titulo = (MENU.find(m => m[0] === sec) || [, "Painel"])[1];
   $("#titulo-secao").innerHTML = `<h1>${esc(titulo)}</h1>`;
   if (sec === "dashboard") viewDashboard();
+  else if (sec === "jornalistas") viewJornalistas();
   else if (sec === "fontes") viewFontes();
   else if (sec === "publicidade") viewPublicidade();
   else if (sec === "identidade") viewIdentidade();
@@ -206,6 +208,112 @@ async function viewDashboard() {
     alvo.innerHTML = `<div class="alerta erro">${esc(e.message)}</div>`;
   }
 }
+
+/* =============================== JORNALISTAS ========================== */
+let JOR_FILA = [];
+
+async function viewJornalistas() {
+  const alvo = $("#conteudo");
+  alvo.innerHTML = carregando("Carregando área de jornalistas...");
+  let link = { url: "", codigo: "" };
+  try { link = await GH.jorLink(); } catch (e) { /* usa vazio */ }
+  try { JOR_FILA = await GH.jorFila(); }
+  catch (e) {
+    alvo.innerHTML = `<div class="alerta erro">${esc(e.message)}</div>
+      <p class="dica">A área de jornalistas precisa do banco (Upstash Redis) ligado no Vercel —
+      o mesmo do contador de visitas.</p>`;
+    return;
+  }
+  const linhas = JOR_FILA.length
+    ? JOR_FILA.map(m => `<tr>
+        <td>${esc(m.autor || "—")}</td>
+        <td class="tit">${esc(m.titulo)}</td>
+        <td>${esc(m.editoria || "")}</td>
+        <td>${dataBR(m.enviado_em)}</td>
+        <td class="centro"><button class="btn-primary" onclick="jorLer('${m.id}')">Ler</button></td>
+      </tr>`).join("")
+    : `<tr><td colspan="5" style="color:var(--cinza)">Nenhuma matéria aguardando aprovação.</td></tr>`;
+
+  alvo.innerHTML = `
+    <div class="painel-box">
+      <h3>Convidar jornalistas</h3>
+      <p class="dica">Envie este link para cada jornalista <b>criar a própria conta</b> (usuário e senha).
+        Depois, eles entram com os mesmos dados nessa mesma página. As matérias que enviarem
+        aparecem aqui embaixo para você ler e aprovar.</p>
+      <div class="jor-link">
+        <input id="jor-url" readonly value="${esc(link.url)}">
+        <button class="btn-ghost" type="button" onclick="jorCopiar()">Copiar link</button>
+        <a class="btn-ghost" href="${esc(link.url)}" target="_blank">Abrir</a>
+      </div>
+    </div>
+    <div class="painel-box">
+      <h3>Matérias aguardando aprovação <small style="color:var(--cinza);font-weight:500">· ${JOR_FILA.length}</small></h3>
+      <table class="tab"><thead><tr><th>Autor</th><th>Título</th><th>Editoria</th><th>Enviada</th><th></th></tr></thead>
+        <tbody>${linhas}</tbody></table>
+    </div>
+    <div id="jor-modal"></div>`;
+}
+
+function jorCopiar() {
+  const inp = $("#jor-url"); if (!inp) return;
+  inp.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(inp.value).then(() => toast("Link copiado!"));
+  else { document.execCommand("copy"); toast("Link copiado!"); }
+}
+window.jorCopiar = jorCopiar;
+
+async function jorLer(id) {
+  toast("Abrindo matéria...");
+  try {
+    const m = await GH.jorVer(id);
+    const mime = (m.imagem_ext === "jpg" || !m.imagem_ext) ? "jpeg" : m.imagem_ext;
+    const foto = (m.tem_imagem && m.imagem_b64)
+      ? `<img class="jor-foto" src="data:image/${mime};base64,${m.imagem_b64}">` : "";
+    const corpo = esc(m.corpo || "").replace(/\n/g, "<br>");
+    $("#jor-modal").innerHTML = `
+      <div class="modal-fundo" onclick="jorFechar(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+          <div class="modal-topo">
+            <div><span class="selo azul">Aguardando</span> <b>${esc(m.editoria || "")}</b></div>
+            <button class="btn-x" type="button" onclick="jorFechar()">✕</button>
+          </div>
+          <h2 class="jor-tit">${esc(m.titulo || "")}</h2>
+          ${m.subtitulo ? `<p class="jor-sub">${esc(m.subtitulo)}</p>` : ""}
+          <p class="jor-autor">Por ${esc(m.autor || m.usuario)} · ${dataBR(m.enviado_em)}</p>
+          ${foto}
+          <div class="jor-corpo">${corpo}</div>
+          <div class="modal-acoes">
+            <input id="jor-nota" placeholder="Motivo (preencha se for rejeitar)">
+            <span class="espaco"></span>
+            <button class="btn-ghost" type="button" onclick="jorRejeitar('${m.id}')">Rejeitar</button>
+            <button class="btn-primary" type="button" onclick="jorAprovar('${m.id}')">Aprovar e publicar</button>
+          </div>
+        </div>
+      </div>`;
+  } catch (e) { toast(e.message, true); }
+}
+window.jorLer = jorLer;
+
+function jorFechar(ev) {
+  if (ev && ev.type === "click" && ev.target !== ev.currentTarget) return;
+  const el = $("#jor-modal"); if (el) el.innerHTML = "";
+}
+window.jorFechar = jorFechar;
+
+async function jorAprovar(id) {
+  if (!confirm("Aprovar e publicar esta matéria no site?")) return;
+  try { toast("Publicando..."); await GH.jorAprovar(id); toast("Matéria publicada no site!"); jorFechar(); viewJornalistas(); }
+  catch (e) { toast(e.message, true); }
+}
+window.jorAprovar = jorAprovar;
+
+async function jorRejeitar(id) {
+  const nota = (($("#jor-nota") || {}).value || "").trim();
+  if (!nota && !confirm("Rejeitar sem informar o motivo?")) return;
+  try { toast("Rejeitando..."); await GH.jorRejeitar(id, nota); toast("Matéria rejeitada."); jorFechar(); viewJornalistas(); }
+  catch (e) { toast(e.message, true); }
+}
+window.jorRejeitar = jorRejeitar;
 
 /* =============================== FONTES =============================== */
 let FEEDS_OBJ = null;

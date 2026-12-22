@@ -45,6 +45,12 @@ const GH = {
   },
   async atualizarAgora() { return this.req("/dispatch"); },
   async ultimaExecucao() { const d = await this.req("/status"); return d.run; },
-  async visitas() { return this.req("/visitas"); }
+  async visitas() { return this.req("/visitas"); },
+  // Jornalistas
+  async jorLink() { return this.req("/jor-link"); },
+  async jorFila() { return (await this.req("/jor-fila")).fila || []; },
+  async jorVer(id) { return (await this.req("/jor-ver", { id })).materia; },
+  async jorAprovar(id) { return this.req("/jor-aprovar", { id }); },
+  async jorRejeitar(id, nota) { return this.req("/jor-rejeitar", { id, nota }); }
 };
 window.GH = GH;
