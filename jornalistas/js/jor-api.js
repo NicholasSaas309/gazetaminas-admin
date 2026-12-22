@@ -27,17 +27,17 @@ const JOR = {
   },
 
   async registrar(codigo, usuario, senha, nome) {
-    const d = await this.pub("/jor-registrar", { codigo, usuario, senha, nome });
+    const d = await this.pub("/jor", { acao: "registrar", codigo, usuario, senha, nome });
     localStorage.setItem("gm_jor_sess", d.sess); return d;
   },
   async login(usuario, senha) {
-    const d = await this.pub("/jor-login", { usuario, senha });
+    const d = await this.pub("/jor", { acao: "login", usuario, senha });
     localStorage.setItem("gm_jor_sess", d.sess); return d;
   },
-  async eu() { return this.req("/jor-eu"); },
-  async meus() { return (await this.req("/jor-meus")).materias; },
-  async ver(id) { return (await this.req("/jor-meus", { id })).materia; },
-  async salvar(m) { return this.req("/jor-salvar", m); },
-  async enviar(id) { return this.req("/jor-enviar", { id }); }
+  async eu() { return this.req("/jor", { acao: "eu" }); },
+  async meus() { return (await this.req("/jor", { acao: "meus" })).materias; },
+  async ver(id) { return (await this.req("/jor", { acao: "meus", id })).materia; },
+  async salvar(m) { return this.req("/jor", Object.assign({ acao: "salvar" }, m)); },
+  async enviar(id) { return this.req("/jor", { acao: "enviar", id }); }
 };
 window.JOR = JOR;
